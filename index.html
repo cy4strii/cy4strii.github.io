@@ -69,7 +69,7 @@ aside section{padding:18px}
 <main id="app"></main>
 <script>
 const KEY='egeTracker.v1';
-const TABS=['Главная','Экзамены','Планы','Вехи','Копия данных'];
+const TABS=['Главная','Экзамены','Планы','Вехи','Данные'];
 const DAYS=['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
 const SCHEDULE=[
 '16:00–17:00 домашняя работа\n17:00–18:00 отдых, ужин\n18:00–20:00 олимпиадная информатика\n20:30–21:30 русский: лекция и конспект',
@@ -88,7 +88,7 @@ const MILES={'31 января':'Диагностика всех номеров; 
 const fresh=()=>({tab:0,done:{},cell:{},text:{},history:[],errors:[],scores:[],plans:Object.fromEntries(Object.entries(MONTHS).map(([m,a])=>[m,a.map(t=>({t,d:false}))])),month:Object.keys(MONTHS)[[0,1,2,3,4,5][new Date().getMonth()]||0]});
 let S=fresh(),broken=false;
 try{const r=localStorage.getItem(KEY);if(r)S={...fresh(),...JSON.parse(r)}}catch(e){broken=true}
-const save=()=>{if(broken)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){broken=true}};
+const save=()=>{if(broken)return;if(window.onSave)onSave();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){broken=true}};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const check=(id,t)=>`<label class="row"><input type="checkbox" data-done="${id}" ${S.done[id]?'checked':''}><span>${t}</span></label>`;
@@ -165,8 +165,47 @@ else return;
 save();render()});
 document.addEventListener('input',e=>{const k=e.target.dataset.text;if(k){S.text[k]=e.target.value;save()}});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target.dataset.form,v=Object.fromEntries(new FormData(e.target));
-if(f=='plan')S.plans[S.month].push({t:v.a,d:false});else S[f].unshift({...v,date:today()});
+if(f=='login')return;if(f=='plan')S.plans[S.month].push({t:v.a,d:false});else S[f].unshift({...v,date:today()});
 save();render()});
+render();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.55.0/dist/umd/supabase.js"></script>
+<script>
+// ВСТАВЬ СВОИ ЗНАЧЕНИЯ ИЗ SUPABASE (только publishable-ключ, не secret!)
+const SB_URL='';
+const SB_KEY='';
+
+const sb=SB_URL&&SB_KEY&&window.supabase?supabase.createClient(SB_URL,SB_KEY):null;
+const sig=()=>JSON.stringify({...S,tab:0,month:0,ts:0});
+const flag=(v)=>{try{if(v===undefined)return localStorage.getItem('egeSynced');v?localStorage.setItem('egeSynced',v):localStorage.removeItem('egeSynced')}catch(e){}};
+let last=sig(),user=null,timer,status='';
+const say=t=>{status=t;const el=$('#sync');if(el)el.textContent=t};
+window.onSave=()=>{const n=sig();if(n==last)return;last=n;S.ts=Date.now();clearTimeout(timer);timer=setTimeout(sync,1500)};
+async function sync(){
+if(!user)return;
+const{data,error}=await sb.from('progress').select('data').maybeSingle();
+if(error)return say('Ошибка загрузки: '+error.message);
+const r=data&&data.data,first=flag()!=user.id;
+if(r&&(first||(r.ts||0)>(S.ts||0))){
+if(first&&!confirm('В облаке уже есть прогресс. Заменить им отметки на этом устройстве?'))return say('Синхронизация не включена.');
+S={...fresh(),...r,tab:S.tab,month:S.month};last=sig();flag(user.id);save();render();
+}else if(!r||(S.ts||0)>(r.ts||0)){
+const res=await sb.from('progress').upsert({user_id:user.id,data:S,updated_at:new Date().toISOString()});
+if(res.error)return say('Ошибка сохранения: '+res.error.message);
+}
+flag(user.id);say('Синхронизировано в '+new Date().toLocaleTimeString('ru-RU'));
+}
+const copyView=views[4];
+views[4]=()=>`<section><h2>Синхронизация</h2>${!sb?'<p>Пока не настроена: впиши адрес и ключ Supabase в код.</p>':user?`<p>Вход: ${esc(user.email)}</p><button data-act="sync">Синхронизировать</button> <button data-act="logout">Выйти</button>`:'<form class="row" data-form="login"><input name="email" type="email" required placeholder="Почта" class="grow"><input name="pass" type="password" required placeholder="Пароль" class="grow"><button>Войти</button></form>'}<p><small id="sync">${esc(status)}</small></p></section>`+copyView();
+document.addEventListener('submit',async e=>{if(e.target.dataset.form!='login')return;const f=new FormData(e.target);
+const{error}=await sb.auth.signInWithPassword({email:f.get('email'),password:f.get('pass')});
+if(error)say('Не получилось войти: '+error.message)});
+document.addEventListener('click',async e=>{const a=e.target.dataset.act;
+if(a=='sync')sync();
+if(a=='logout'){await sb.auth.signOut();flag('')}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+window.addEventListener('online',sync);
+if(sb)sb.auth.onAuthStateChange((ev,session)=>{const u=session&&session.user,changed=(u&&u.id)!=(user&&user.id);user=u||null;if(changed){render();setTimeout(sync,0)}});
 render();
 </script>
 </body>
