@@ -171,9 +171,9 @@ render();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.55.0/dist/umd/supabase.js"></script>
 <script>
-// ВСТАВЬ СВОИ ЗНАЧЕНИЯ ИЗ SUPABASE (только publishable-ключ, не secret!)
-const SB_URL='';
-const SB_KEY='';
+
+const SB_URL='https://qmokizplvkestwvgldmn.supabase.co';
+const SB_KEY='sb_publishable_kehNVmAifwLd_H30dYG1Dw_n9HVnaAc';
 
 const sb=SB_URL&&SB_KEY&&window.supabase?supabase.createClient(SB_URL,SB_KEY):null;
 const sig=()=>JSON.stringify({...S,tab:0,month:0,ts:0});
